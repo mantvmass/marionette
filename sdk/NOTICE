@@ -1,0 +1,14 @@
+The x64dbg plugin SDK vendored here is the work of the x64dbg project:
+
+  https://github.com/x64dbg/x64dbg
+
+sdk/include/ are SDK headers taken from the x64dbg source tree (commit
+01bbfc0bd7679d21f5a7c592f7815979bb8b036c, matching the snapshot this plugin targets).
+They are covered by the x64dbg license; see the x64dbg repository.
+
+sdk/lib/ contains import libraries (x32bridge, x32dbg, x64bridge, x64dbg) generated from
+x64dbg's own DLLs with the MSVC toolchain (dumpbin + lib). They are export-name stubs used
+only for linking against x64dbg at load time and contain no x64dbg code.
+
+Marionette itself (the plugin source under plugin/ and the server under mcp-server/) is a
+separate work.

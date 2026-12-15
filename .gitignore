@@ -1,0 +1,8 @@
+build/
+*.obj
+*.exp
+*.ilk
+*.pdb
+*.dp32
+*.dp64
+sdk/_tmp/
