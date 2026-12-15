@@ -6,3 +6,5 @@ build/
 *.dp32
 *.dp64
 sdk/_tmp/
+__pycache__/
+*.pyc
