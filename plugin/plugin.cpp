@@ -26,6 +26,7 @@
 #include <vector>
 #include <thread>
 #include <atomic>
+#include <cstring>
 
 #pragma comment(lib, "ws2_32.lib")
 
@@ -165,6 +166,76 @@ static std::string dispatch(const std::string& line)
         std::string out = "REGS";
         for(const char* r : regs)
             out += std::string(" ") + r + "=" + hexNum(DbgValFromString(r));
+        return out;
+    }
+
+    if(verb == "SCAN")
+    {
+        // SCAN <hexpattern> : search every committed readable region for the
+        // byte pattern; return "HITS <hex> <hex> ..." (capped) or "NONE".
+        std::string hex;
+        iss >> hex;
+        std::vector<unsigned char> pat;
+        if(!fromHex(hex, pat) || pat.empty()) return "ERR bad-pattern";
+
+        MEMMAP mm;
+        memset(&mm, 0, sizeof(mm));
+        if(!DbgMemMap(&mm) || !mm.page) return "ERR memmap-failed";
+
+        const DWORD READABLE = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                               PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        std::string out = "HITS";
+        int hits = 0;
+        std::vector<unsigned char> buf;
+        const duint ov = (duint)pat.size() - 1;
+        for(int i = 0; i < mm.count && hits < 256; i++)
+        {
+            MEMORY_BASIC_INFORMATION& mbi = mm.page[i].mbi;
+            if(mbi.State != MEM_COMMIT) continue;
+            if(mbi.Protect & PAGE_GUARD) continue;
+            if(!(mbi.Protect & READABLE)) continue;
+            duint base = (duint)mbi.BaseAddress;
+            duint size = (duint)mbi.RegionSize;
+            duint pos = 0;
+            while(pos < size && hits < 256)
+            {
+                duint want = size - pos;
+                if(want > 0x800000) want = 0x800000; // 8 MiB window
+                buf.resize((size_t)want);
+                if(DbgMemRead(base + pos, buf.data(), want))
+                {
+                    for(size_t off = 0; off + pat.size() <= buf.size(); off++)
+                    {
+                        if(buf[off] == pat[0] && memcmp(buf.data() + off, pat.data(), pat.size()) == 0)
+                        {
+                            out += " " + hexNum(base + pos + (duint)off);
+                            if(++hits >= 256) break;
+                        }
+                    }
+                }
+                if(want <= ov) break;
+                pos += want - ov;
+            }
+        }
+        BridgeFree(mm.page);
+        return hits ? out : "NONE";
+    }
+
+    if(verb == "MAP")
+    {
+        // MAP : list committed regions as "<base>:<size>:<protect>" (hex).
+        MEMMAP mm;
+        memset(&mm, 0, sizeof(mm));
+        if(!DbgMemMap(&mm) || !mm.page) return "ERR memmap-failed";
+        std::string out = "MAP";
+        for(int i = 0; i < mm.count; i++)
+        {
+            MEMORY_BASIC_INFORMATION& mbi = mm.page[i].mbi;
+            if(mbi.State != MEM_COMMIT) continue;
+            out += " " + hexNum((duint)mbi.BaseAddress) + ":" +
+                   hexNum((duint)mbi.RegionSize) + ":" + hexNum((duint)mbi.Protect);
+        }
+        BridgeFree(mm.page);
         return out;
     }
 
